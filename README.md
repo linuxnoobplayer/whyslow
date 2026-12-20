@@ -3,7 +3,13 @@
 **A terminal tool that tells you, in plain words, why your Linux computer is slow.**
 
 Tools like `top` and `htop` show you a wall of numbers and leave the thinking to you.
-`whyslow` reads the same numbers, works out what they mean, and answers like a person would:
+`whyslow` does the thinking for you and says the answer in plain words.
+
+Here is `whyslow --live` catching a real problem on a laptop with Chromium open:
+
+![whyslow --live showing that memory is getting full, which program is using it, and what to do about it](docs/live.png)
+
+The normal check works the same way. It reads the same numbers, works out what they mean, and answers like a person would:
 
 ```
 whyslow · watched for 2s
