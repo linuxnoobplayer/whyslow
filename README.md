@@ -53,7 +53,7 @@ explanation ("this is Linux indexing your files and will finish by itself") inst
 Download a binary, or build it yourself (you only need Go 1.21 or newer):
 
 ```sh
-git clone <this repo> && cd whyslow
+git clone https://github.com/linuxnoobplayer/whyslow && cd whyslow
 make build          # makes ./whyslow
 make install        # copies it to ~/.local/bin
 ```
