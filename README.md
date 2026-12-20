@@ -50,13 +50,51 @@ explanation ("this is Linux indexing your files and will finish by itself") inst
 
 ## Install
 
-Download a binary, or build it yourself (you only need Go 1.21 or newer):
+Pick **one** of the two ways below.
+
+### Option A: download it (easiest, nothing else needed)
+
+1. Go to the [Releases page](https://github.com/linuxnoobplayer/whyslow/releases) and download the file for your computer:
+   - `whyslow-linux-amd64`: most laptops and PCs (Intel or AMD)
+   - `whyslow-linux-arm64`: ARM machines, such as a Raspberry Pi
+
+   Not sure which? Run `uname -m` in a terminal. `x86_64` means amd64, `aarch64` means arm64.
+2. Make it runnable and put it somewhere your terminal can find it:
 
 ```sh
-git clone https://github.com/linuxnoobplayer/whyslow && cd whyslow
-make build          # makes ./whyslow
-make install        # copies it to ~/.local/bin
+chmod +x whyslow-linux-amd64
+mkdir -p ~/.local/bin
+mv whyslow-linux-amd64 ~/.local/bin/whyslow
 ```
+
+3. Run it: `whyslow`
+
+### Option B: build it from the source code
+
+Building needs the **Go** programming language (version 1.21 or newer) and `make`. If you see
+`go: No such file or directory` or `Error 127`, Go isn't installed yet.
+
+```sh
+# 1. Install Go and make (pick your system):
+sudo dnf install golang make        # Fedora
+sudo apt install golang make        # Ubuntu / Debian
+sudo pacman -S go make              # Arch
+
+# 2. Get the code and build it:
+git clone https://github.com/linuxnoobplayer/whyslow
+cd whyslow
+make install                        # builds it and copies it to ~/.local/bin
+```
+
+### If it says `whyslow: command not found`
+
+Your terminal isn't looking in `~/.local/bin`. Add it, then open a new terminal:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc    # use ~/.zshrc if you use zsh
+```
+
+Or skip all that and run it straight from where it is: `~/.local/bin/whyslow`.
 
 ## Use
 
