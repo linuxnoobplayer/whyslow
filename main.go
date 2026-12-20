@@ -20,7 +20,7 @@ import (
 	"unsafe"
 )
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 const usageText = `whyslow - tells you, in plain words, why your computer is slow
 
@@ -42,11 +42,12 @@ Options:
       --json       print the raw results as JSON, for scripts
       --no-color   turn off colors (NO_COLOR is also respected)
       --version    print the version
-
-Tip: run it with sudo to also see which system services are using the disk.
 `
 
-func usage() { fmt.Fprint(os.Stderr, usageText) }
+func usage() {
+	fmt.Fprint(os.Stderr, usageText)
+	fmt.Fprintf(os.Stderr, "\nTip: to also see which system services are using the disk, run:\n  %s\n", sudoCommand())
+}
 
 func isTTY(f *os.File) bool {
 	fi, err := f.Stat()

@@ -131,7 +131,7 @@ func TestDiskSpeedUnknownCulprit(t *testing.T) {
 	s := healthy()
 	s.IOWaitPct = 30
 	d := find(analyze(s), "Disk speed")
-	if !strings.Contains(strings.Join(d.Details, " "), "sudo whyslow") {
+	if !strings.Contains(strings.Join(d.Details, " "), "sudo ") {
 		t.Errorf("should suggest sudo when the culprit is hidden: %+v", d)
 	}
 }
@@ -406,6 +406,26 @@ func TestLiveUnicodeUsesNiceSymbols(t *testing.T) {
 	for _, want := range []string{"✓", "█", "░", "▰", "▱"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("unicode output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestSudoCommandWorksWhereverItIsInstalled(t *testing.T) {
+	old := exePath
+	defer func() { exePath = old }()
+	cases := []struct{ path, want string }{
+		{"/usr/local/bin/whyslow", "sudo whyslow"}, // sudo can find this folder
+		{"/usr/bin/whyslow", "sudo whyslow"},
+		{"/home/me/.local/bin/whyslow", "sudo /home/me/.local/bin/whyslow"}, // sudo can NOT find this one
+		{"/home/me/Downloads/whyslow-linux-amd64", "sudo /home/me/Downloads/whyslow-linux-amd64"},
+		{"/usr/local/bin/other-name", "sudo /usr/local/bin/other-name"},
+		{"/home/my folder/whyslow", "sudo '/home/my folder/whyslow'"},
+		{"", "sudo whyslow"},
+	}
+	for _, c := range cases {
+		exePath = c.path
+		if got := sudoCommand(); got != c.want {
+			t.Errorf("installed at %q: got %q, want %q", c.path, got, c.want)
 		}
 	}
 }

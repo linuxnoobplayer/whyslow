@@ -54,20 +54,32 @@ Pick **one** of the two ways below.
 
 ### Option A: download it (easiest, nothing else needed)
 
-1. Go to the [Releases page](https://github.com/linuxnoobplayer/whyslow/releases) and download the file for your computer:
+1. Open a terminal, then go to the [Releases page](https://github.com/linuxnoobplayer/whyslow/releases)
+   and download the file for your computer:
    - `whyslow-linux-amd64`: most laptops and PCs (Intel or AMD)
    - `whyslow-linux-arm64`: ARM machines, such as a Raspberry Pi
 
    Not sure which? Run `uname -m` in a terminal. `x86_64` means amd64, `aarch64` means arm64.
-2. Make it runnable and put it somewhere your terminal can find it:
+2. Install it for your whole computer (it asks for your password):
 
 ```sh
+cd ~/Downloads
+sudo install -m 755 whyslow-linux-amd64 /usr/local/bin/whyslow
+```
+
+3. Run it from anywhere: `whyslow`
+
+Putting it in `/usr/local/bin` means it works in every terminal straight away, with no PATH setup, and
+`sudo whyslow` works too.
+
+**No admin rights?** Install it just for you instead (but see the note below about `sudo`):
+
+```sh
+cd ~/Downloads
 chmod +x whyslow-linux-amd64
 mkdir -p ~/.local/bin
 mv whyslow-linux-amd64 ~/.local/bin/whyslow
 ```
-
-3. Run it: `whyslow`
 
 ### Option B: build it from the source code
 
@@ -83,7 +95,8 @@ sudo pacman -S go make              # Arch
 # 2. Get the code and build it:
 git clone https://github.com/linuxnoobplayer/whyslow
 cd whyslow
-make install                        # builds it and copies it to ~/.local/bin
+make install                        # builds it and copies it to ~/.local/bin (just for you)
+# or: make install-system           # copies it to /usr/local/bin (everyone; asks for your password)
 ```
 
 ### If it says `whyslow: command not found`
@@ -96,6 +109,13 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc    # use ~/.zshrc if yo
 
 Or skip all that and run it straight from where it is: `~/.local/bin/whyslow`.
 
+### `sudo whyslow` says `command not found`
+
+`sudo` only looks in a few system folders, and `~/.local/bin` isn't one of them. Either give `sudo` the
+full path (`sudo ~/.local/bin/whyslow`), or install it system-wide as in Option A
+(`/usr/local/bin`), after which `sudo whyslow` just works. When whyslow suggests a `sudo` command, it
+prints one that works for wherever it is installed.
+
 ## Use
 
 ```sh
@@ -104,7 +124,7 @@ whyslow --live       # live screen with an animated spinner, meters and tiny gra
 whyslow --details    # every number, plus the programs using the most of each resource
 whyslow --fix        # offer to close the program causing the slowness (always asks first)
 whyslow --json       # machine-readable output, for scripts
-sudo whyslow         # also see which system services are using the disk
+sudo whyslow         # also see which system services are using the disk (see Install if this says "command not found")
 ```
 
 Other options: `--top N` (rows per table), `--sample SECONDS`, `--no-color` (the `NO_COLOR`

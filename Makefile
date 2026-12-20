@@ -1,6 +1,6 @@
 BINARY := whyslow
 
-.PHONY: build test release install clean
+.PHONY: build test release install install-system clean
 
 build:
 	go build -o $(BINARY) .
@@ -17,6 +17,9 @@ release:
 install: build
 	mkdir -p $(HOME)/.local/bin
 	install -m 755 $(BINARY) $(HOME)/.local/bin/$(BINARY)
+
+install-system: build
+	sudo install -m 755 $(BINARY) /usr/local/bin/$(BINARY)
 
 clean:
 	rm -rf $(BINARY) dist

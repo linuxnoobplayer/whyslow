@@ -7,6 +7,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -325,7 +327,7 @@ func analyzeDiskSpeed(s *Snapshot) *Finding {
 			f.Fix = top.Hint
 		}
 	} else {
-		f.Details = append(f.Details, "Something is working the disk hard, but it may be a system service I can't see without extra permission. Try running `sudo whyslow` to see which one.")
+		f.Details = append(f.Details, "Something is working the disk hard, but it may be a system service I can't see without extra permission. Try running `"+sudoCommand()+"` to see which one.")
 	}
 	if len(s.SpinningDisks) > 0 {
 		f.Details = append(f.Details, fmt.Sprintf("This computer has a spinning hard drive (%s), which is much slower than an SSD.", strings.Join(s.SpinningDisks, ", ")))
@@ -416,4 +418,38 @@ func analyzeUptime(s *Snapshot) *Finding {
 		Details:  []string{"Over time some programs slowly leak memory, and updates wait for a restart to finish."},
 		Fix:      "Save your work and restart when it suits you.",
 	}
+}
+
+// exePath is where this program is installed. It is a variable so tests can change it.
+var exePath = func() string {
+	p, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return p
+}()
+
+// shellQuote wraps a path in quotes only if it needs them (spaces, etc.).
+func shellQuote(s string) string {
+	if !strings.ContainsAny(s, " \t'\"$`\\&;|<>()*?[]{}!#~") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// sudoCommand returns a command that really works for running whyslow with
+// sudo. sudo only searches a few system folders and NOT ~/.local/bin, so if
+// whyslow is installed anywhere else, plain `sudo whyslow` would say
+// "command not found". In that case we give the full path instead.
+func sudoCommand() string {
+	if exePath == "" {
+		return "sudo whyslow"
+	}
+	switch filepath.Dir(exePath) {
+	case "/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin", "/usr/sbin", "/sbin":
+		if filepath.Base(exePath) == "whyslow" {
+			return "sudo whyslow"
+		}
+	}
+	return "sudo " + shellQuote(exePath)
 }
