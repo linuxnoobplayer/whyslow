@@ -1,0 +1,154 @@
+# whyslow
+
+**A terminal tool that tells you, in plain words, why your Linux computer is slow.**
+
+Tools like `top` and `htop` show you a wall of numbers and leave the thinking to you.
+`whyslow` reads the same numbers, works out what they mean, and answers like a person would:
+
+```
+whyslow · watched for 2s
+
+  ● Your memory is almost full (7.5 GB of 8.0 GB in use)
+    Google Chrome is using 3.1 GB (39% of all your memory), spread over 24
+    processes (roughly 17 tabs).
+    Next biggest: VS Code (1.2 GB), Slack (614 MB).
+    → What to do: Close tabs you aren't using, or quit and reopen Google Chrome.
+                  Browsers hold on to more and more memory the longer they stay
+                  open.
+
+Want every number? Run `whyslow --details`.
+```
+
+When nothing is wrong, it stays short:
+
+```
+whyslow · watched for 2s
+
+  ✓ Everything looks normal
+    Memory 8.3 GB of 14.9 GB used · Processor 2% busy · Disk fine · 49°C
+    141.7 GB free
+
+Still feels slow? Run `whyslow --live`, then use your computer as normal.
+```
+
+It is a single file with no dependencies, so it runs on any Linux machine.
+
+## What it checks
+
+| Check | What it looks for | What it can tell you |
+|---|---|---|
+| Memory | How much is free, swap use, and "memory pressure" | Which program is using it, and that the disk is being used as slow backup memory |
+| Processor | How busy all cores are | Which program is hogging it, or that the load is spread over many |
+| Disk speed | Time the processor spends waiting on the disk | Which program is hammering the disk, and whether you have a spinning hard drive |
+| Temperature | The hottest sensor | That the laptop may be slowing itself down to cool off |
+| Disk space | Free space on `/` and `/home` | That a nearly full disk is slowing things down |
+| Uptime | Days since the last restart | A gentle nudge to restart |
+
+It also knows some programs by name. Chrome's 24 processes become "Google Chrome", `node server.js`
+becomes "server.js (Node.js)", and background jobs such as file indexers and updaters come with an
+explanation ("this is Linux indexing your files and will finish by itself") instead of "close it".
+
+## Install
+
+Download a binary, or build it yourself (you only need Go 1.21 or newer):
+
+```sh
+git clone <this repo> && cd whyslow
+make build          # makes ./whyslow
+make install        # copies it to ~/.local/bin
+```
+
+## Use
+
+```sh
+whyslow              # check once (about 2 seconds): the cause, or "everything looks normal"
+whyslow --live       # live screen with an animated spinner, meters and tiny graphs (Ctrl+C to quit)
+whyslow --details    # every number, plus the programs using the most of each resource
+whyslow --fix        # offer to close the program causing the slowness (always asks first)
+whyslow --json       # machine-readable output, for scripts
+sudo whyslow         # also see which system services are using the disk
+```
+
+Other options: `--top N` (rows per table), `--sample SECONDS`, `--no-color` (the `NO_COLOR`
+variable also works). `--watch` still works as another name for `--live`.
+It falls back to plain ASCII on terminals that can't show symbols like `●` and `✓`.
+
+## Fixing it with `--fix`
+
+```sh
+whyslow --fix
+```
+
+If one program is the cause, `--fix` offers to close it:
+
+```
+  I can ask Google Chrome to quit. That is 24 processes.
+  It should free about 3.1 GB of memory.
+  Anything you haven't saved in it may be lost.
+
+Ask Google Chrome to quit? [y/N]
+```
+
+Closing programs is the riskiest thing a tool like this can do, so `--fix` is built to be careful:
+
+- **It always asks, and the default is no.** Pressing Enter, or anything other than `y`, closes nothing.
+- **It only ever offers one program:** the one named as the cause. It never closes things in bulk.
+- **It refuses system programs.** The desktop, the display server, system updaters, file indexers and Linux
+  itself are never offered.
+- **It refuses other people's programs.** Anything owned by root or another user is left alone, and it
+  won't run as root at all.
+- **It refuses terminals and shells.** Closing your terminal would close your shell, so it never touches
+  those, nor `ssh`, `tmux` and similar. It also refuses the program that `whyslow` is running inside.
+- **It asks nicely first.** It sends a normal "please quit" request, so the program can save and shut
+  down properly. Forcing it to stop is a second, separate question, asked only if the first didn't work.
+- **It checks before it acts.** Process ids get reused, so it re-checks that each process is still the
+  same program before sending anything.
+- **It needs a real terminal.** With no terminal to ask you in (a script, a pipe), it does nothing.
+
+Problems that aren't one program (a nearly full disk, a hot laptop) have nothing to close, so it just
+repeats the advice.
+
+## How it works
+
+Linux publishes everything about the running system as files under `/proc` and `/sys`.
+`whyslow` does three things:
+
+1. **Collect** (`collect.go`, `names.go`): read those files twice, a couple of seconds apart, so it
+   can measure *how much changed* (CPU and disk use are rates, not single numbers). Every process is
+   grouped into its program. Memory uses PSS (a fair share of memory that processes share), so
+   Chrome's processes aren't counted over and over.
+2. **Judge** (`analyze.go`): turn the numbers into findings with a severity, a plain-words
+   explanation, and advice. This part never touches the system, so it is fully unit tested with
+   made-up computers.
+3. **Show** (`render.go`, `main.go`): three screens (quick, live, details). Text wraps to your terminal
+   width, and live mode redraws in place about ten times a second while checking in the background.
+
+It uses only Go's standard library.
+
+## License
+
+MIT. See `LICENSE`.
+
+## Tests
+
+```sh
+make test
+```
+
+The tests build pretend computers ("8 GB of memory, 0.4 GB free, Chrome using 3.1 GB") and check that
+the right problem is named and the right program is blamed. They also cover the `/proc` parsers
+and the terminal output.
+
+## Limits
+
+- Linux only (it reads `/proc`).
+- It is a snapshot of a couple of seconds. If your computer is only slow in short bursts, use `--live`.
+- Another user's processes can only be partly seen unless you run it with `sudo`.
+- Thresholds (for example "memory is almost full below 8% free") are sensible defaults, not science.
+  They are all in `analyze.go` and easy to change.
+- Browser tab counts are a rough guess.
+
+## Ideas for later
+
+- Remember past checks and say "this started 20 minutes ago".
+- Per-program history in `--live` mode.
