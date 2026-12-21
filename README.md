@@ -2,6 +2,8 @@
 
 **A terminal tool that tells you, in plain words, why your Linux computer is slow.**
 
+[![CI](https://github.com/linuxnoobplayer/whyslow/actions/workflows/ci.yml/badge.svg)](https://github.com/linuxnoobplayer/whyslow/actions/workflows/ci.yml)
+
 Tools like `top` and `htop` show you a wall of numbers and leave the thinking to you.
 `whyslow` does the thinking for you and says the answer in plain words.
 
