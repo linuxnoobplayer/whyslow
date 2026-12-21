@@ -85,9 +85,9 @@ func init() {
 
 	// Developer tools
 	reg(appInfo{name: "Android Studio"}, "android-studio")
-	reg(appInfo{name: "Gradle daemon", hint: "Gradle keeps a background process running to make builds faster. Run `./gradlew --stop` in your project to stop it; it starts again by itself on the next build."}, "gradle-daemon")
-	reg(appInfo{name: "Kotlin compiler daemon", hint: "The Kotlin compiler keeps a background process running to speed up builds. It is safe to stop it, and it starts again on the next build."}, "kotlin-daemon")
-	reg(appInfo{name: "Ollama (local AI models)", hint: "Ollama keeps AI models loaded in memory after you use them. Run `ollama ps` to see what is loaded and `ollama stop <model>` to unload one."}, "ollama")
+	reg(appInfo{name: "Gradle daemon", kind: "devtool", hint: "Gradle keeps a background process running to make builds faster. Run `./gradlew --stop` in your project to stop it; it starts again by itself on the next build."}, "gradle-daemon")
+	reg(appInfo{name: "Kotlin compiler daemon", kind: "devtool", hint: "The Kotlin compiler keeps a background process running to speed up builds. It is safe to stop it, and it starts again on the next build."}, "kotlin-daemon")
+	reg(appInfo{name: "Ollama (local AI models)", kind: "models", hint: "Ollama keeps AI models loaded in memory after you use them. Run `ollama ps` to see what is loaded and `ollama stop <model>` to unload one."}, "ollama")
 	reg(appInfo{name: "MongoDB"}, "mongod")
 
 	// The desktop itself
@@ -178,11 +178,13 @@ func identify(pid int, comm string, uid uint32) procInfo {
 	// what matters is which script they are running.
 	key := strings.ToLower(base)
 	display := base
+	scriptKind := false
 	if label, ok := isInterpreter(base); ok {
 		script := scriptName(args)
 		if script != "" {
 			key = strings.TrimSuffix(strings.ToLower(script), ".py")
 			display = script + " (" + label + ")"
+			scriptKind = label != "Shell script"
 		} else {
 			key = ""
 			display = label
@@ -206,6 +208,10 @@ func identify(pid int, comm string, uid uint32) procInfo {
 	if k, ok := known[key]; ok {
 		info.name, info.kind, info.hint = k.name, k.kind, k.hint
 		info.system = info.system || k.system
+	}
+
+	if scriptKind && info.kind == "" {
+		info.kind = "script"
 	}
 
 	if info.kind == "browser" {

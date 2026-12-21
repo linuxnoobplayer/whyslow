@@ -46,9 +46,11 @@ It is a single file with no dependencies, so it runs on any Linux machine.
 | Memory | How much is free, swap use, and "memory pressure" | Which program is using it, and that the disk is being used as slow backup memory |
 | Processor | How busy all cores are | Which program is hogging it, or that the load is spread over many |
 | Disk speed | Time the processor spends waiting on the disk | Which program is hammering the disk, and whether you have a spinning hard drive |
-| Temperature | The hottest sensor | That the laptop may be slowing itself down to cool off |
+| Processor speed | Whether the processor is being held back (heat, power-saver mode, battery) | That your laptop is slowing itself on purpose, even if no program is to blame |
+| Temperature | The hottest sensor | That the laptop may be running hot |
 | Disk space | Free space on `/` and `/home` | That a nearly full disk is slowing things down |
 | Uptime | Days since the last restart | A gentle nudge to restart |
+| Heads-up | Unusual things that aren't a problem yet | Many browser tabs, developer tools holding memory while idle, servers left running for days (see below) |
 
 It also knows some programs by name. Chrome's 24 processes become "Google Chrome", `node server.js`
 becomes "server.js (Node.js)", and background jobs such as file indexers and updaters come with an
@@ -129,13 +131,68 @@ whyslow              # check once (about 2 seconds): the cause, or "everything l
 whyslow --live       # live screen with an animated spinner, meters and tiny graphs (Ctrl+C to quit)
 whyslow --details    # every number, plus the programs using the most of each resource
 whyslow --fix        # offer to close the program causing the slowness (always asks first)
+whyslow --notify     # watch quietly and show a desktop notification when something slows you down
 whyslow --json       # machine-readable output, for scripts
 sudo whyslow         # also see which system services are using the disk (see Install if this says "command not found")
 ```
 
-Other options: `--top N` (rows per table), `--sample SECONDS`, `--no-color` (the `NO_COLOR`
+Other options: `--top N` (rows per table), `--sample SECONDS`, `--every SECONDS` (time between checks in `--notify` mode), `--no-color` (the `NO_COLOR`
 variable also works). `--watch` still works as another name for `--live`.
 It falls back to plain ASCII on terminals that can't show symbols like `●` and `✓`.
+
+## Heads-up hints
+
+Even when nothing is wrong, whyslow can point out things that are worth knowing before they become a
+problem. They appear in a quiet style, never as a warning, and only two at a time, so a normal day
+stays quiet:
+
+```
+  ✓ Everything looks normal
+    Memory 8.3 GB of 14.9 GB used · Processor 2% busy · Disk fine · 49°C
+
+Heads-up
+  • Chromium has about 30 tabs open (2.9 GB).
+    Fine for now, but every open tab uses memory, and browsers hold on to more the longer
+    they stay open. Closing tabs you're done with keeps things fast.
+```
+
+What it can point out:
+
+- **Many browser tabs** (25 or more).
+- **Developer tools holding memory while idle**, such as the Gradle daemon or Ollama with a model loaded,
+  with the right command to free it.
+- **One program using a big share of your memory**, even though nothing is slow yet.
+- **Scripts or servers left running** for more than a day while using a lot of memory.
+- **Memory that no program accounts for**, such as shared memory or graphics memory, so the numbers add up.
+- **Power-saver mode** being on, which holds the processor back.
+
+`whyslow --details` lists every hint. Tab counts are an estimate, because browsers merge and put tabs to sleep.
+
+## Get notified with `--notify`
+
+```sh
+whyslow --notify
+```
+
+It watches quietly and shows a desktop notification only when something starts slowing your computer
+down, naming the cause and what to do. It says nothing while everything is fine, and the same problem
+is announced at most once every 30 minutes. It needs `notify-send` for the pop-up (`libnotify` on
+Fedora and Arch, `libnotify-bin` on Ubuntu). It is opt-in and runs in your terminal window, so it never
+installs or starts anything by itself.
+
+To start it when you log in on GNOME, KDE and most other desktops:
+
+```sh
+mkdir -p ~/.config/autostart
+cat > ~/.config/autostart/whyslow-notify.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=whyslow notifications
+Exec=whyslow --notify
+EOF
+```
+
+If you installed whyslow in `~/.local/bin`, use the full path after `Exec=`. To stop it, delete that file.
 
 ## Fixing it with `--fix`
 
@@ -211,8 +268,12 @@ and the terminal output.
 - Thresholds (for example "memory is almost full below 8% free") are sensible defaults, not science.
   They are all in `analyze.go` and easy to change.
 - Browser tab counts are a rough guess.
+- Speed and power-mode checks only work on computers that report them. Many laptops do, but some
+  (and most virtual machines) don't, and then those lines are simply left out.
+- "Memory not tied to a program" is an estimate: shared and graphics memory can't be split up exactly.
 
 ## Ideas for later
 
 - Remember past checks and say "this started 20 minutes ago".
 - Per-program history in `--live` mode.
+- Packages for Fedora, Arch and Ubuntu.

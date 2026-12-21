@@ -245,8 +245,18 @@ func renderQuick(s *Snapshot, fs []Finding, o renderOpts) string {
 	if len(problems) == 0 {
 		r.para(2, r.g.tick+" ", "1;32", "Everything looks normal", "1;32")
 		r.parts(4, specsParts(s))
-		for _, n := range notices {
-			r.para(4, "", "", "Note: "+n.Headline+".", "36")
+		if len(notices) > 0 {
+			r.blank()
+			r.line(r.sty("1", "Heads-up"))
+			for i, n := range notices {
+				if i == 2 {
+					break // at most two, so a normal day stays quiet
+				}
+				r.para(2, r.g.note+" ", "36", n.Headline+".", "")
+				if n.Fix != "" {
+					r.para(4, "", "", n.Fix, "2")
+				}
+			}
 		}
 		r.blank()
 		r.para(0, "", "", "Still feels slow? Run `whyslow --live`, then use your computer as normal.", "2")
@@ -344,6 +354,12 @@ func renderDetails(s *Snapshot, fs []Finding, o renderOpts) string {
 			spec("No backup memory (swap) is set up.")
 		}
 	}
+	if s.MemAccounted > 0 {
+		spec(fmt.Sprintf("Programs account for %s of that.", fmtBytes(min(s.MemAccounted, usedMem(s)))))
+		if other := otherMemory(s); other >= 512<<20 {
+			spec(fmt.Sprintf("%s is not tied to any one program. %s", fmtBytes(other), otherMemoryNote(s)))
+		}
+	}
 	pressure(s.MemPSI, "memory")
 	explain(f)
 	var rows [][]string
@@ -378,6 +394,27 @@ func renderDetails(s *Snapshot, fs []Finding, o renderOpts) string {
 	}
 	r.table("Busiest programs", []string{"Program", "Using", "Of total", "Processes"}, rows)
 	if len(rows) == 0 {
+		r.blank()
+	}
+
+	// Processor speed
+	if sf := areaOf(fs, "Processor speed"); sf != nil {
+		head("PROCESSOR SPEED", "Processor speed")
+		if s.FreqMaxMHz > 0 {
+			spec(fmt.Sprintf("Running at %s of a possible %s (%.0f%%).", ghz(s.FreqMHz), ghz(s.FreqMaxMHz), 100*s.FreqMHz/s.FreqMaxMHz))
+		}
+		if s.PowerProfile != "" {
+			spec("Power mode: " + s.PowerProfile + ".")
+		}
+		if s.BatteryPct >= 0 && (s.OnBattery || s.BatteryPct > 0) {
+			state := "plugged in"
+			if s.OnBattery {
+				state = "on battery"
+			}
+			spec(fmt.Sprintf("Battery: %d%%, %s.", s.BatteryPct, state))
+		}
+		spec(fmt.Sprintf("Heat slowdowns during the check: %d.", s.ThrottleEvents))
+		explain(sf)
 		r.blank()
 	}
 
@@ -429,6 +466,23 @@ func renderDetails(s *Snapshot, fs []Finding, o renderOpts) string {
 	spec(fmt.Sprintf("%.1f days since the last restart.", s.UptimeDays))
 	if f != nil {
 		r.para(2, r.g.arrow+" ", "1;36", f.Fix, "")
+	}
+
+	var hints []Finding
+	for _, x := range fs {
+		if x.Area == hintArea {
+			hints = append(hints, x)
+		}
+	}
+	if len(hints) > 0 {
+		r.blank()
+		r.line(r.sty("36", r.g.note) + " " + r.sty("1", "HEADS-UP"))
+		for _, h := range hints {
+			r.para(2, "", "", h.Headline+".", "")
+			if h.Fix != "" {
+				r.para(2, r.g.arrow+" ", "1;36", h.Fix, "")
+			}
+		}
 	}
 	return r.b.String()
 }
@@ -530,6 +584,13 @@ func renderLive(s *Snapshot, fs []Finding, h *history, frame int, progress float
 	}
 	if problem == nil {
 		r.para(2, r.g.tick+" ", "1;32", "Everything looks normal", "1;32")
+		shown := 0
+		for _, f := range fs {
+			if f.Severity == SevNotice && shown < 2 {
+				r.para(2, r.g.note+" ", "36", f.Headline, "")
+				shown++
+			}
+		}
 	} else {
 		r.problemBlock(*problem, 2)
 	}

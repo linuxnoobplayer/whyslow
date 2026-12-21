@@ -32,16 +32,17 @@ type PSI struct {
 // App is one program, with all of its processes added together
 // (Chrome alone can be 20+ processes).
 type App struct {
-	Name     string   `json:"name"`
-	Procs    int      `json:"processes"`
-	MemBytes uint64   `json:"memory_bytes"`
-	CPUPct   float64  `json:"cpu_percent"` // 100 = one full processor core
-	IOBps    float64  `json:"disk_bytes_per_sec"`
-	Tabs     int      `json:"tabs_estimate,omitempty"`
-	Kind     string   `json:"kind,omitempty"`
-	System   bool     `json:"system"`
-	Hint     string   `json:"-"`
-	Pids     []pidRef `json:"-"`
+	Name       string   `json:"name"`
+	Procs      int      `json:"processes"`
+	MemBytes   uint64   `json:"memory_bytes"`
+	CPUPct     float64  `json:"cpu_percent"` // 100 = one full processor core
+	IOBps      float64  `json:"disk_bytes_per_sec"`
+	Tabs       int      `json:"tabs_estimate,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	System     bool     `json:"system"`
+	Hint       string   `json:"-"`
+	Pids       []pidRef `json:"-"`
+	AgeSeconds float64  `json:"age_seconds,omitempty"`
 }
 
 // pidRef pins down one process. The start time is kept so that, before
@@ -62,24 +63,33 @@ type Disk struct {
 
 // Snapshot is everything we learned about the computer in one check.
 type Snapshot struct {
-	Cores         int      `json:"cores"`
-	SampleSeconds float64  `json:"sample_seconds"`
-	CPUBusyPct    float64  `json:"cpu_busy_percent"`
-	IOWaitPct     float64  `json:"io_wait_percent"`
-	Load1         float64  `json:"load_1min"`
-	MemTotal      uint64   `json:"mem_total_bytes"`
-	MemAvail      uint64   `json:"mem_available_bytes"`
-	SwapTotal     uint64   `json:"swap_total_bytes"`
-	SwapFree      uint64   `json:"swap_free_bytes"`
-	MemPSI        PSI      `json:"memory_pressure"`
-	CPUPSI        PSI      `json:"cpu_pressure"`
-	IOPSI         PSI      `json:"io_pressure"`
-	Apps          []App    `json:"apps"`
-	Disks         []Disk   `json:"disks"`
-	MaxTempC      float64  `json:"max_temp_c,omitempty"`
-	TempSource    string   `json:"temp_source,omitempty"`
-	UptimeDays    float64  `json:"uptime_days"`
-	SpinningDisks []string `json:"spinning_disks,omitempty"`
+	Cores          int      `json:"cores"`
+	SampleSeconds  float64  `json:"sample_seconds"`
+	CPUBusyPct     float64  `json:"cpu_busy_percent"`
+	IOWaitPct      float64  `json:"io_wait_percent"`
+	Load1          float64  `json:"load_1min"`
+	MemTotal       uint64   `json:"mem_total_bytes"`
+	MemAvail       uint64   `json:"mem_available_bytes"`
+	SwapTotal      uint64   `json:"swap_total_bytes"`
+	SwapFree       uint64   `json:"swap_free_bytes"`
+	MemPSI         PSI      `json:"memory_pressure"`
+	CPUPSI         PSI      `json:"cpu_pressure"`
+	IOPSI          PSI      `json:"io_pressure"`
+	Apps           []App    `json:"apps"`
+	Disks          []Disk   `json:"disks"`
+	MaxTempC       float64  `json:"max_temp_c,omitempty"`
+	TempSource     string   `json:"temp_source,omitempty"`
+	UptimeDays     float64  `json:"uptime_days"`
+	SpinningDisks  []string `json:"spinning_disks,omitempty"`
+	MemShmem       uint64   `json:"mem_shared_bytes"`
+	MemKernel      uint64   `json:"mem_kernel_bytes"`
+	MemAccounted   uint64   `json:"mem_in_programs_bytes"`
+	PowerProfile   string   `json:"power_profile,omitempty"`
+	FreqMHz        float64  `json:"cpu_mhz,omitempty"`
+	FreqMaxMHz     float64  `json:"cpu_max_mhz,omitempty"`
+	ThrottleEvents uint64   `json:"heat_throttle_events,omitempty"`
+	OnBattery      bool     `json:"on_battery"`
+	BatteryPct     int      `json:"battery_percent,omitempty"`
 }
 
 // ---------- small parsers (kept separate so they can be unit tested) ----------
@@ -363,6 +373,7 @@ func collect(interval time.Duration) (*Snapshot, error) {
 		return nil, err
 	}
 	procs1 := sampleProcs()
+	throttle1 := readThrottleCount("/sys")
 
 	began := time.Now()
 	time.Sleep(interval)
@@ -377,8 +388,10 @@ func collect(interval time.Duration) (*Snapshot, error) {
 	}
 	elapsed := time.Since(began).Seconds()
 	procs2 := sampleProcs()
+	throttle2 := readThrottleCount("/sys")
 
 	s := &Snapshot{SampleSeconds: elapsed, Cores: cpu2.cores}
+	var uptimeSecs float64
 	if s.Cores == 0 {
 		s.Cores = runtime.NumCPU()
 	}
@@ -395,6 +408,8 @@ func collect(interval time.Duration) (*Snapshot, error) {
 			s.MemAvail = m["MemFree"] + m["Buffers"] + m["Cached"]
 		}
 		s.SwapTotal, s.SwapFree = m["SwapTotal"], m["SwapFree"]
+		s.MemShmem = m["Shmem"]
+		s.MemKernel = m["SUnreclaim"] + m["PageTables"] + m["KernelStack"]
 	}
 	if lb, err := os.ReadFile("/proc/loadavg"); err == nil {
 		if f := strings.Fields(string(lb)); len(f) > 0 {
@@ -405,12 +420,23 @@ func collect(interval time.Duration) (*Snapshot, error) {
 		if f := strings.Fields(string(ub)); len(f) > 0 {
 			secs, _ := strconv.ParseFloat(f[0], 64)
 			s.UptimeDays = secs / 86400
+			uptimeSecs = secs
 		}
 	}
 	s.MemPSI, s.CPUPSI, s.IOPSI = readPSI("memory"), readPSI("cpu"), readPSI("io")
 	s.Disks = readDisks()
 	s.MaxTempC, s.TempSource = readTemp()
 	s.SpinningDisks = readSpinning()
+	s.PowerProfile = readPowerProfile("/sys")
+	s.FreqMHz, s.FreqMaxMHz = readCPUFreq("/sys")
+	var batPct int
+	s.OnBattery, batPct = readBattery("/sys")
+	if batPct >= 0 {
+		s.BatteryPct = batPct
+	}
+	if throttle2 > throttle1 {
+		s.ThrottleEvents = throttle2 - throttle1
+	}
 
 	// Group every process into its program.
 	self := os.Getpid()
@@ -442,6 +468,9 @@ func collect(interval time.Duration) (*Snapshot, error) {
 		}
 		g.Procs++
 		g.Pids = append(g.Pids, pidRef{Pid: pid, Start: t2.start, Uid: uid, Base: info.base})
+		if age := uptimeSecs - float64(t2.start)/clockTicks; age > g.AgeSeconds {
+			g.AgeSeconds = age
+		}
 		g.MemBytes += mem
 		g.CPUPct += cpuPct
 		g.IOBps += ioBps
@@ -451,6 +480,7 @@ func collect(interval time.Duration) (*Snapshot, error) {
 	}
 	for _, g := range groups {
 		s.Apps = append(s.Apps, *g)
+		s.MemAccounted += g.MemBytes
 	}
 	sort.Slice(s.Apps, func(i, j int) bool { return s.Apps[i].MemBytes > s.Apps[j].MemBytes })
 	return s, nil

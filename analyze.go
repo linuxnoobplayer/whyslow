@@ -45,6 +45,7 @@ func analyze(s *Snapshot) []Finding {
 	checks := []*Finding{
 		analyzeMemory(s),
 		analyzeCPU(s),
+		analyzeSpeed(s),
 		analyzeDiskSpeed(s),
 		analyzeHeat(s),
 		analyzeSpace(s),
@@ -55,6 +56,7 @@ func analyze(s *Snapshot) []Finding {
 			out = append(out, *f)
 		}
 	}
+	out = append(out, analyzeHints(s)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Severity != out[j].Severity {
 			return out[i].Severity > out[j].Severity
@@ -222,6 +224,9 @@ func analyzeMemory(s *Snapshot) *Finding {
 		f.Details = append(f.Details, fmt.Sprintf("Your computer has started using the disk as backup memory (%s so far). The disk is far slower than real memory, which is why everything feels sticky.", fmtBytes(swapUsed)))
 	} else if s.SwapTotal == 0 && sev == SevBad {
 		f.Details = append(f.Details, "There is no backup memory (swap) set up, so when memory runs out, programs can freeze or get shut down.")
+	}
+	if other := otherMemory(s); other >= 2<<30 && float64(other) >= 0.25*float64(used) {
+		f.Details = append(f.Details, fmt.Sprintf("About %s of the memory in use isn't tied to any one program. %s", fmtBytes(other), otherMemoryNote(s)))
 	}
 	return f
 }
@@ -413,7 +418,7 @@ func analyzeUptime(s *Snapshot) *Finding {
 	return &Finding{
 		Area:     "Uptime",
 		Severity: SevNotice,
-		rank:     6,
+		rank:     20,
 		Headline: fmt.Sprintf("Your computer hasn't been restarted in %.0f days", s.UptimeDays),
 		Details:  []string{"Over time some programs slowly leak memory, and updates wait for a restart to finish."},
 		Fix:      "Save your work and restart when it suits you.",

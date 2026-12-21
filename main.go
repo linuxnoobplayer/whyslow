@@ -20,7 +20,7 @@ import (
 	"unsafe"
 )
 
-const version = "0.3.1"
+const version = "0.4.0"
 
 const usageText = `whyslow - tells you, in plain words, why your computer is slow
 
@@ -38,6 +38,9 @@ Options:
       --fix        offer to close the program causing the slowness. It
                    always asks first, and refuses system programs, other
                    users' programs, terminals and shells
+      --notify     keep watching quietly and show a desktop notification when
+                   something slows your computer down (Ctrl+C to stop)
+      --every S    seconds between checks in --notify mode (default 30)
       --sample S   seconds to watch for each check (default 2)
       --json       print the raw results as JSON, for scripts
       --no-color   turn off colors (NO_COLOR is also respected)
@@ -81,6 +84,10 @@ func main() {
 		sample                                           float64
 		top                                              int
 	)
+	var notify bool
+	var every float64
+	flag.BoolVar(&notify, "notify", false, "")
+	flag.Float64Var(&every, "every", 30, "")
 	flag.BoolVar(&live, "live", false, "")
 	flag.BoolVar(&live, "l", false, "")
 	flag.BoolVar(&live, "watch", false, "") // the old name still works
@@ -108,6 +115,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "whyslow: --fix can't be combined with --live, --json or --details")
 		os.Exit(2)
 	}
+	if notify && (live || asJSON || details || fix) {
+		fmt.Fprintln(os.Stderr, "whyslow: --notify can't be combined with --live, --json, --details or --fix")
+		os.Exit(2)
+	}
 	sample = max(0.5, min(sample, 30))
 	interval := time.Duration(sample * float64(time.Second))
 
@@ -123,6 +134,11 @@ func main() {
 			w = termWidth()
 		}
 		return max(40, min(w, 100))
+	}
+
+	if notify {
+		runNotify(interval, time.Duration(max(5.0, every)*float64(time.Second)), os.Stdout)
+		return
 	}
 
 	if live {
